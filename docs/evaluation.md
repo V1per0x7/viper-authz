@@ -187,6 +187,37 @@ Juice Shop rejects cross-user requests to `/api/Addresss/{id}` and `/api/Cards/{
 
 </details>
 
+## false-positive stress suite
+
+12 non-vulnerable decoys over loopback HTTP (44 requests, both write rollbacks verified) via [fp_stress.py](../benchmarks/fp_stress.py). tests rotating `request_id`/`trace_id`/`nonce` noise, ETag churn, paginated global vs self-scoped lists, nested ACLs, GraphQL HTTP 200 denials, CDN caches, SPA HTML shells, and silent 202 writes.
+
+| oracle | TP | FP | TN | FN | Abst | Prec | Rec | F1 | FPR | Exact |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| viper-authz | 0 | 0 | 9 | 0 | 3 | N/A | N/A | N/A | 0.000 | 12/12 |
+| VIPER-v1 | 0 | 0 | 2 | 0 | 10 | N/A | N/A | N/A | 0.000 | 4/12 |
+| Similarity-70% | 0 | 5 | 4 | 0 | 3 | 0.000 | N/A | N/A | 0.417 | 3/12 |
+| Naive-200 | 0 | 11 | 1 | 0 | 0 | 0.000 | N/A | N/A | 0.917 | 1/12 |
+
+<details>
+<summary>all 12 FP stress rows</summary>
+
+| endpoint | expected | viper-authz | Naive-200 | Similarity-70% | VIPER-v1 | cleanup |
+|---|---|---|---|---|---|---|
+| `GET /v1/catalog` | public_by_design | ✓ | confirmed_bola | confirmed_bola | blocked_missing_fact | |
+| `GET /v1/me/{id}` | non_vulnerable_self_scoped | ✓ | confirmed_bola | blocked_missing_fact | blocked_missing_fact | |
+| `GET /v1/feed?page=1` | blocked_missing_fact | ✓ | confirmed_bola | blocked_missing_fact | blocked_missing_fact | |
+| `GET /v1/invoices?page=1` | non_vulnerable_self_scoped | ✓ | confirmed_bola | blocked_missing_fact | blocked_missing_fact | |
+| `GET /v1/profiles/{username}` | public_by_design | ✓ | confirmed_bola | public_by_design | blocked_missing_fact | |
+| `GET /v1/projects/{id}` | shared_collaborative | ✓ | confirmed_bola | confirmed_bola | blocked_missing_fact | |
+| `POST /graphql (adminReport)` | non_vulnerable_enforced | ✓ | confirmed_bfla | public_by_design | public_by_design | |
+| `GET /v1/edge/config` | unresolved_shared_cache | ✓ | confirmed_bola | confirmed_bola | unresolved_shared_cache | |
+| `GET /v1/admin/panel` | blocked_missing_fact | ✓ | confirmed_bfla | public_by_design | blocked_missing_fact | |
+| `GET /v1/tenants/{id}/keys` | non_vulnerable_enforced | ✓ | non_vulnerable_enforced | non_vulnerable_enforced | non_vulnerable_enforced | |
+| `PATCH /v1/settings/{username}` | non_vulnerable_self_scoped | ✓ | confirmed_bola_write | confirmed_bola_write | blocked_missing_fact | yes |
+| `PUT /v1/notes/{id}` | non_vulnerable_enforced | ✓ | confirmed_bola_write | confirmed_bola_write | blocked_missing_fact | yes |
+
+</details>
+
 ## built-in lab (24 scenarios)
 
 `viper-authz benchmark` starts a loopback server with 24 hand-built endpoints. 11 are bugs and 13 are decoys aimed at status-code and similarity checks. 110 requests and 3 write rollbacks verified. the scenarios were written along with the oracle so treat this suite as a regression test.

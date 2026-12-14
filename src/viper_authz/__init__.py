@@ -12,6 +12,7 @@ from .contracts import (
     AuthorizationHypothesisV1,
     ExactReplayRequest,
     InsertionLocusV1,
+    LeakedWitness,
     ObservedResponse,
     OperationEdgeV1,
     OperationRecordV1,
@@ -31,6 +32,8 @@ from .graph_synthesis import (
     synthesize_causal_graph_from_har,
 )
 from .oracle import CSNIOracle, OracleEvaluation
+from .sarif import findings_to_sarif
+from .scenario import run_live_scenario_config, run_live_scenario_file
 from .verifier import (
     AuthzVerifier,
     LiveScenarioSpec,
@@ -48,6 +51,7 @@ __all__ = [
     "CSNIOracle",
     "ExactReplayRequest",
     "InsertionLocusV1",
+    "LeakedWitness",
     "LiveScenarioSpec",
     "LiveWriteScenarioSpec",
     "NaiveStatus200Oracle",
@@ -66,7 +70,10 @@ __all__ = [
     "Verdict",
     "VerificationFinding",
     "ViperV1HeuristicOracle",
+    "findings_to_sarif",
     "operation_graph_from_har",
     "operation_graph_from_openapi",
+    "run_live_scenario_config",
+    "run_live_scenario_file",
     "synthesize_causal_graph_from_har",
 ]

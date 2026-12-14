@@ -404,6 +404,15 @@ def classify_transport_failure(error: object) -> str:
 
 
 @dataclass(frozen=True)
+class LeakedWitness:
+    """Path-attributed redacted summary of one leaked victim-exclusive JSON leaf."""
+
+    json_path: str
+    redacted_value: str
+    digest: str = ""
+
+
+@dataclass(frozen=True)
 class VerificationFinding:
     """Redacted, schema-validated authorization verification result."""
 
@@ -423,3 +432,4 @@ class VerificationFinding:
     operation_id: str = ""
     hypothesis_id: str = ""
     evidence_summary: str = ""
+    leaked_witnesses: tuple[LeakedWitness, ...] = ()

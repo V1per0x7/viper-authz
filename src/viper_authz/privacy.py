@@ -217,6 +217,43 @@ def hmac_digest(value: str, key: str, *, prefix: str = "hmac-sha256:") -> str:
     return f"{prefix}{mac}"
 
 
+_SIMPLE_KEY_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*\Z")
+
+
+def format_json_path(path: tuple[str | int, ...]) -> str:
+    """Render a decomposed leaf tuple into a canonical JSONPath string."""
+    if not path:
+        return "$"
+    parts = ["$"]
+    for seg in path:
+        if isinstance(seg, int):
+            parts.append(f"[{seg}]")
+        elif _SIMPLE_KEY_RE.fullmatch(seg):
+            parts.append(f".{seg}")
+        else:
+            escaped = seg.replace('"', '\\"')
+            parts.append(f'["{escaped}"]')
+    return "".join(parts)
+
+
+def mask_witness_preview(value: object) -> str:
+    """Mask raw witness scalar values so diff reports show field shape without leaking PII."""
+    scrubbed = redact_public_value(value).strip()
+    if not scrubbed:
+        return ""
+    if "[REDACTED" in scrubbed:
+        return scrubbed
+    if "@" in scrubbed:
+        local, domain = scrubbed.split("@", 1)
+        head = local[:1] if len(local) >= 2 else ""
+        return f"{head}***@{domain}"
+    if len(scrubbed) <= 5:
+        return "*" * len(scrubbed)
+    if len(scrubbed) <= 9:
+        return f"{scrubbed[:1]}***{scrubbed[-1:]}"
+    return f"{scrubbed[:2]}***{scrubbed[-2:]}"
+
+
 def bearer_auth_value(token: str) -> str:
     """Normalize an Authorization Bearer header value safely (rejecting control chars)."""
     raw = str(token or "").strip()

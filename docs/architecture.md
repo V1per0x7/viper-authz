@@ -15,8 +15,10 @@ a spec or HAR file gets parsed into an operation graph that holds no request val
 | `baselines.py` | the three comparison oracles |
 | `privacy.py` | strips secrets and hashes witnesses with HMAC-SHA256 |
 | `verifier.py` | offline bundle check and the live runners |
+| `scenario.py` | declarative YAML/JSON live scenario loader and login/auth hook support |
+| `sarif.py` | SARIF 2.1.0 formatter for CI code scanning |
 | `lab_server.py` `benchmark.py` | loopback test server and the 24 scenario runner |
-| `cli.py` | the `viper-authz` command |
+| `cli.py` | the `viper-authz` command (`check`, `verify-live`, `verify-bundle`, `benchmark`) |
 
 ## the model
 
@@ -137,4 +139,4 @@ the baselines return the same verdict strings so all four get scored the same wa
 
 - `ScopePolicy` defaults to loopback only and GET/HEAD/OPTIONS only. URLs with credentials in them get rejected before any socket opens
 - `ExactReplayExecutor` ignores proxy env vars and never follows redirects. it won't send a non-GET request unless the exact method and body were captured. an empty body `""` is fine so bodyless `DELETE` works
-- `privacy.py` strips bearer tokens and cookies and API keys and JWTs and query values from output. witnesses are stored as HMAC-SHA256 digests keyed per victim
+- `privacy.py` strips bearer tokens and cookies and API keys and JWTs and query values from output. confirmed findings record the leaked JSON paths alongside masked previews (`74***ce`) and HMAC-SHA256 witness digests keyed per victim. `auth_command` hooks in `scenario.py` require an explicit `--allow-auth-hooks` flag

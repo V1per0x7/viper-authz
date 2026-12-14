@@ -363,7 +363,7 @@ BENCHMARKS_HTML = """<!doctype html>
 <body>
   <div class="header-row">
     <div class="doc-title">Oracle evaluation summary (loopback HTTP)</div>
-    <div class="doc-meta">79 total evaluations · 383 HTTP requests · 0/0 metrics shown as N/A</div>
+    <div class="doc-meta">91 total evaluations · 427 HTTP requests · 0/0 metrics shown as N/A</div>
   </div>
   <table>
     <colgroup>
@@ -473,6 +473,28 @@ BENCHMARKS_HTML = """<!doctype html>
       </tr>
       <tr>
         <td>
+          <div class="b-title">False-positive stress suite</div>
+          <div class="b-sub">12 non-vulnerable decoys, 44 reqs</div>
+        </td>
+        <td class="csni">
+          <div class="m-main">12 / 12 exact</div>
+          <div class="m-sub">0.000 FPR · 0 FP</div>
+        </td>
+        <td>
+          <div class="m-main muted">1 / 12 exact</div>
+          <div class="m-sub">0.917 FPR · 11 FP</div>
+        </td>
+        <td>
+          <div class="m-main muted">3 / 12 exact</div>
+          <div class="m-sub">0.417 FPR · 5 FP</div>
+        </td>
+        <td>
+          <div class="m-main muted">4 / 12 exact</div>
+          <div class="m-sub">0.000 FPR · 10 Abst</div>
+        </td>
+      </tr>
+      <tr>
+        <td>
           <div class="b-title">Built-in adversarial suite</div>
           <div class="b-sub">24 scenarios (read &amp; write), 110 reqs</div>
         </td>
@@ -496,32 +518,32 @@ BENCHMARKS_HTML = """<!doctype html>
       <tr>
         <td>
           <div class="b-title">Combined across suites</div>
-          <div class="b-sub">24 vulnerable · 55 safe · 79 total</div>
+          <div class="b-sub">24 vulnerable · 67 safe · 91 total</div>
         </td>
         <td class="csni">
-          <div class="m-main">79 / 79 exact</div>
+          <div class="m-main">91 / 91 exact</div>
           <div class="m-sub">1.000 F1 · 0.000 FPR</div>
         </td>
         <td>
-          <div class="m-main muted">34 / 79 exact</div>
-          <div class="m-sub">0.533 F1 · 0.764 FPR</div>
+          <div class="m-main muted">35 / 91 exact</div>
+          <div class="m-sub">0.475 F1 · 0.791 FPR</div>
         </td>
         <td>
-          <div class="m-main muted">49 / 79 exact</div>
-          <div class="m-sub">0.688 F1 · 0.327 FPR</div>
+          <div class="m-main muted">52 / 91 exact</div>
+          <div class="m-sub">0.638 F1 · 0.343 FPR</div>
         </td>
         <td>
-          <div class="m-main muted">23 / 79 exact</div>
-          <div class="m-sub">0.387 F1 · 0.018 FPR</div>
+          <div class="m-main muted">27 / 91 exact</div>
+          <div class="m-sub">0.387 F1 · 0.015 FPR</div>
         </td>
       </tr>
       <tr>
         <td>
           <div class="b-title">Write rollback verified</div>
-          <div class="b-sub">16 mutating checks (4 targets + lab)</div>
+          <div class="b-sub">18 mutating checks (4 targets + lab)</div>
         </td>
         <td class="csni">
-          <div class="m-main">16 / 16 verified</div>
+          <div class="m-main">18 / 18 verified</div>
           <div class="m-sub">cleanup_verified = true</div>
         </td>
         <td>

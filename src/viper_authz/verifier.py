@@ -276,6 +276,7 @@ class AuthzVerifier:
                 matched_count=ev.matched_count,
                 operation_id=op_rec.operation_id,
                 evidence_summary=redact_public_url(endpoint),
+                leaked_witnesses=ev.leaked_witnesses,
             )
             counts[ev.verdict.value] = counts.get(ev.verdict.value, 0) + 1
             redacted = redact_public_payload(asdict(finding))
@@ -520,6 +521,7 @@ class AuthzVerifier:
             operation_id=consumer_base.operation_id,
             hypothesis_id=hypothesis_id,
             evidence_summary=redact_public_url(consumer_base.endpoint_template),
+            leaked_witnesses=ev.leaked_witnesses,
         )
         return finding, records, victim_resp, attacker_resp, anon_resp, peer_self_resp
 
@@ -627,6 +629,7 @@ class AuthzVerifier:
             matched_count=ev.matched_count,
             operation_id=op_rec.operation_id,
             evidence_summary=redact_public_url(op_rec.endpoint_template),
+            leaked_witnesses=ev.leaked_witnesses,
         )
         return finding, victim_pre, attacker_write, victim_post, peer_pre, peer_post
 

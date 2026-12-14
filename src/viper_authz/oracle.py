@@ -11,12 +11,13 @@ from dataclasses import dataclass
 
 from .contracts import (
     AuthorizationAxis,
+    LeakedWitness,
     ObservedResponse,
     ProofTier,
     SubjectContext,
     Verdict,
 )
-from .privacy import hmac_digest
+from .privacy import format_json_path, hmac_digest, mask_witness_preview
 
 _NOISE_KEYS = frozenset(
     {
@@ -146,6 +147,7 @@ class OracleEvaluation:
     witness_count: int = 0
     matched_count: int = 0
     matched_witness_digests: tuple[str, ...] = ()
+    leaked_witnesses: tuple[LeakedWitness, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -284,6 +286,23 @@ def _alnum_skeleton(val: str) -> str:
         return ""
     stripped = _ALNUM_STRIP_RE.sub("", val.lower())
     return stripped if len(stripped) >= 8 else ""
+
+
+def _build_leaked_witnesses(
+    items: list[tuple[tuple[str | int, ...], str]],
+    subject_digest: str,
+    *,
+    limit: int = 25,
+) -> tuple[LeakedWitness, ...]:
+    ordered = sorted(items, key=lambda x: format_json_path(x[0]))[:limit]
+    return tuple(
+        LeakedWitness(
+            json_path=format_json_path(ap),
+            redacted_value=mask_witness_preview(val),
+            digest=hmac_digest(val, subject_digest),
+        )
+        for ap, val in ordered
+    )
 
 
 def _shannon_entropy(text: str) -> float:
@@ -616,6 +635,19 @@ class CSNIOracle:
 
         if victim_mutated:
             digest = hmac_digest(canary_norm, victim_ctx.subject_digest)
+            write_path: tuple[str | int, ...] = ()
+            if victim_mutated_override is None:
+                post_tree_w = _decompose_json(victim_post.body)
+                write_path = next(
+                    (p for p, v in post_tree_w.leaves.items() if v == canary_norm), ()
+                )
+            lw = (
+                LeakedWitness(
+                    json_path=format_json_path(write_path),
+                    redacted_value=mask_witness_preview(canary_norm),
+                    digest=digest,
+                ),
+            )
             return OracleEvaluation(
                 verdict=Verdict.CONFIRMED_BOLA_WRITE,
                 reason="Cross-subject integrity violated: victim state mutated to attacker canary",
@@ -626,6 +658,7 @@ class CSNIOracle:
                 witness_count=1,
                 matched_count=1,
                 matched_witness_digests=(digest,) if digest else (),
+                leaked_witnesses=lw,
             )
 
         if peer_mutated_override is not None:
@@ -745,6 +778,7 @@ class CSNIOracle:
         a_inf_vals = set(a_tree.informative_leaves.values())
 
         leaked_values: list[str] = []
+        leaked_items: list[tuple[tuple[str | int, ...], str]] = []
         high_spec_leaks = 0
         seen_vals: set[str] = set()
         for path, w_val in witnesses.items():
@@ -759,6 +793,18 @@ class CSNIOracle:
             ):
                 seen_vals.add(w_val)
                 leaked_values.append(w_val)
+                if matched_same_path:
+                    attacker_path = path
+                elif matched_projected:
+                    attacker_path = next(
+                        (ap for ap, av in a_tree.leaves.items() if av == w_val), path
+                    )
+                else:
+                    attacker_path = next(
+                        (ap for ap, av in a_tree.leaves.items() if _alnum_skeleton(av) == w_skel),
+                        path,
+                    )
+                leaked_items.append((attacker_path, w_val))
                 if _is_high_specificity_witness(path, w_val):
                     high_spec_leaks += 1
 
@@ -791,6 +837,7 @@ class CSNIOracle:
             digests = tuple(
                 d for v in sorted(leaked_values) if (d := hmac_digest(v, victim_ctx.subject_digest))
             )
+            leaked_witnesses = _build_leaked_witnesses(leaked_items, victim_ctx.subject_digest)
             tier = (
                 ProofTier.TIER_4_CAUSAL_4VIEW
                 if peer_valid
@@ -809,6 +856,7 @@ class CSNIOracle:
                 witness_count=len(witnesses),
                 matched_count=len(leaked_values),
                 matched_witness_digests=digests,
+                leaked_witnesses=leaked_witnesses,
             )
 
         return OracleEvaluation(
@@ -842,16 +890,26 @@ class CSNIOracle:
         witnesses = {
             path: val for path, val in v_tree.informative_leaves.items() if val not in anon_vals
         }
-        leaked = [
-            val
-            for path, val in witnesses.items()
-            if a_tree.informative_leaves.get(path) == val or val in a_tree.all_values
-        ]
+        leaked: list[str] = []
+        leaked_v_items: list[tuple[tuple[str | int, ...], str]] = []
+        seen_v: set[str] = set()
+        for path, val in witnesses.items():
+            same = a_tree.informative_leaves.get(path) == val
+            if (same or val in a_tree.all_values) and val not in seen_v:
+                seen_v.add(val)
+                leaked.append(val)
+                a_path = (
+                    path
+                    if same
+                    else next((ap for ap, av in a_tree.leaves.items() if av == val), path)
+                )
+                leaked_v_items.append((a_path, val))
         congruence = self._structural_congruence(v_tree, a_tree)
         if leaked or (congruence >= 0.65 and len(a_tree.informative_leaves) >= 1 and not anon_ok):
             digests = tuple(
                 d for v in sorted(set(leaked)) if (d := hmac_digest(v, victim_ctx.subject_digest))
             )
+            leaked_witnesses = _build_leaked_witnesses(leaked_v_items, victim_ctx.subject_digest)
             ratio = len(leaked) / max(len(witnesses), 1) if witnesses else congruence
             return OracleEvaluation(
                 verdict=Verdict.CONFIRMED_BFLA,
@@ -862,6 +920,7 @@ class CSNIOracle:
                 witness_count=len(witnesses),
                 matched_count=len(set(leaked)),
                 matched_witness_digests=digests,
+                leaked_witnesses=leaked_witnesses,
             )
         return OracleEvaluation(
             verdict=Verdict.BLOCKED_MISSING_FACT,

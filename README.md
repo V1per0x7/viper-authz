@@ -4,7 +4,7 @@ checks REST and GraphQL APIs for broken object and function level authorization 
 
 it sends the same request as four callers: the owner, another user, an anonymous client and the other user on their own object. anything those responses share gets thrown out. a leak is only reported when the owner's data shows up in someone else's response. writes are checked with a canary value and rolled back after.
 
-early beta (v0.3.0). tested on [OWASP VAmPI](https://github.com/erev0s/VAmPI), [DVGA](https://github.com/dolevf/Damn-Vulnerable-GraphQL-Application), [Damn Vulnerable RESTaurant](https://github.com/theowni/Damn-Vulnerable-RESTaurant-API-Game) and [OWASP Juice Shop](https://github.com/juice-shop/juice-shop). MIT license.
+early beta (v0.4.0). tested on [OWASP VAmPI](https://github.com/erev0s/VAmPI), [DVGA](https://github.com/dolevf/Damn-Vulnerable-GraphQL-Application), [Damn Vulnerable RESTaurant](https://github.com/theowni/Damn-Vulnerable-RESTaurant-API-Game) and [OWASP Juice Shop](https://github.com/juice-shop/juice-shop). MIT license.
 
 ![viper-authz architecture](docs/assets/architecture.png)
 
@@ -30,51 +30,38 @@ offline from a spec or a HAR file or a recorded bundle:
 ```bash
 viper-authz graph-from-openapi openapi3.yml
 viper-authz graph-from-har --synthesize-edges trace.har
-viper-authz verify-bundle bundle.json
+viper-authz verify-bundle bundle.json --format sarif
 ```
 
-against a running server you use the python API for now. by default `ScopePolicy` only allows loopback and read-only methods.
+live against a running server from the CLI (`check` for one route or `verify-live` with a YAML/JSON scenario file supporting `login` requests and custom headers):
 
-```python
-from viper_authz import (
-    ActorRole, AuthorizationAxis, AuthzVerifier, ExactReplayRequest,
-    InsertionLocusV1, LiveScenarioSpec, ScopePolicy, SubjectContext,
-)
+```bash
+viper-authz check \
+  --url http://127.0.0.1:8080/api/orders/ord_0001 \
+  --peer-url http://127.0.0.1:8080/api/orders/ord_0002 \
+  --victim-auth "Bearer ALICE_JWT" \
+  --attacker-auth "Bearer BOB_JWT" \
+  --victim-header "X-Tenant-ID: t1"
 
-victim = SubjectContext(ActorRole.VICTIM, "subj_alice", principal_ids=("alice",), token="ALICE_JWT")
-attacker = SubjectContext(ActorRole.ATTACKER, "subj_bob", principal_ids=("bob",), token="BOB_JWT")
-anon = SubjectContext(ActorRole.ANONYMOUS, "subj_anon")
-
-spec = LiveScenarioSpec(
-    case_id="order-read",
-    axis=AuthorizationAxis.HORIZONTAL,
-    victim_ctx=victim,
-    attacker_ctx=attacker,
-    anon_ctx=anon,
-    producer_request=ExactReplayRequest("POST", "http://127.0.0.1:8080/api/orders", body="{}"),
-    consumer_request=ExactReplayRequest("GET", "http://127.0.0.1:8080/api/orders/ord_0001"),
-    target_locus=InsertionLocusV1("path", (2,), value_kind="opaque_id"),
-)
-scope = ScopePolicy(allowed_hosts=("127.0.0.1",), allow_state_changing_methods=True)
-finding, _records = AuthzVerifier().verify_live_scenario(spec, scope=scope)
-print(finding.verdict.value, finding.proof_tier.value)
-# confirmed_bola tier4_causal_4view
+viper-authz verify-live scenario.yml --format sarif -o results.sarif --fail-on-finding
 ```
+
+confirmed leaks list the exact JSON path and a masked value preview (`$.data.order.shipping_address: "30***04"`).
 
 ## benchmarks
 
-79 checks over five suites. compared with "any 2xx is a bug" (Naive-200), 70% body similarity (Similarity-70%) and the regex heuristic this project started as (VIPER-v1).
+91 checks over six suites. compared with "any 2xx is a bug" (Naive-200), 70% body similarity (Similarity-70%) and the regex heuristic this project started as (VIPER-v1).
 
 ![benchmark results](docs/assets/benchmarks.png)
 
-the four real targets account for 13 vulnerable rows from 12 bugs, including 3 external BFLA cases. every row is in [docs/evaluation.md](docs/evaluation.md) and the scripts are in [benchmarks/](benchmarks/).
+the four real targets account for 13 vulnerable rows from 12 bugs, including 3 external BFLA cases. `fp_stress.py` hits 0.000 FPR across 12 non-vulnerable decoys. every row is in [docs/evaluation.md](docs/evaluation.md) and the scripts are in [benchmarks/](benchmarks/).
 
 ## repo layout
 
 ```text
 src/viper_authz/   the package
 tests/             pytest + hypothesis
-benchmarks/        vampi.py, dvga.py, dv_restaurant.py, juice_shop.py
+benchmarks/        vampi.py, dvga.py, dv_restaurant.py, juice_shop.py, fp_stress.py
 docs/              architecture.md, evaluation.md, images
 scripts/           make_figures.py (redraws docs/assets)
 ```
