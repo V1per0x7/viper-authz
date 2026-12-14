@@ -69,6 +69,10 @@ print(finding.verdict.value, finding.proof_tier.value)
 
 the four real targets account for 13 vulnerable rows from 12 bugs including 3 BFLA cases. `fp_stress.py` hits 0.000 FPR on 12 decoys. every row is in [docs/evaluation.md](docs/evaluation.md) and the scripts are in [benchmarks/](benchmarks/).
 
+## docs
+
+check [docs/](docs/) for the writeups and figures: [architecture](docs/architecture.md) covers the read/write model and decision gates and verdict lattice, and [evaluation](docs/evaluation.md) has every benchmark table and the limitations.
+
 ## repo layout
 
 ```text
