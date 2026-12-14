@@ -27,6 +27,7 @@ class Verdict(StrEnum):
     CONFIRMED_BOLA = "confirmed_bola"
     CONFIRMED_BOLA_WRITE = "confirmed_bola_write"
     CONFIRMED_BFLA = "confirmed_bfla"
+    CONFIRMED_UNAUTHENTICATED_EXPOSURE = "confirmed_unauthenticated_exposure"
     NON_VULNERABLE_ENFORCED = "non_vulnerable_enforced"
     NON_VULNERABLE_SELF_SCOPED = "non_vulnerable_self_scoped"
     PUBLIC_BY_DESIGN = "public_by_design"
@@ -41,6 +42,7 @@ class Verdict(StrEnum):
             Verdict.CONFIRMED_BOLA,
             Verdict.CONFIRMED_BOLA_WRITE,
             Verdict.CONFIRMED_BFLA,
+            Verdict.CONFIRMED_UNAUTHENTICATED_EXPOSURE,
         }
 
     @property

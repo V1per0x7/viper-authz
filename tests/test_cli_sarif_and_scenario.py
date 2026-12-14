@@ -442,3 +442,275 @@ def test_fp_stress_suite_zero_false_positives() -> None:
     assert csni["exact_matches"] == 12
     assert csni["fpr"] < rep["summary_combined"]["Naive-200"]["fpr"]
     assert csni["fpr"] < rep["summary_combined"]["Similarity-70%"]["fpr"]
+
+
+def test_require_auth_and_denial_statuses_options(tmp_path: Path) -> None:
+    from viper_authz.contracts import ProofTier
+
+    victim = SubjectContext(ActorRole.VICTIM, "subj_victim", principal_ids=("uid_victim",))
+    attacker = SubjectContext(ActorRole.ATTACKER, "subj_attacker", principal_ids=("uid_attacker",))
+    leak_body = json.dumps({"order_id": "ord-1", "secret": "Sensitive PII 42"})
+
+    # 1. Anonymous overlap -> public_by_design by default, confirmed_unauthenticated_exposure
+    # when require_auth=True, and mapped to VIPER-UNAUTH-EXPOSURE in SARIF.
+    oracle = CSNIOracle()
+    pub_ev = oracle.evaluate(
+        axis=AuthorizationAxis.HORIZONTAL,
+        victim_ctx=victim,
+        attacker_ctx=attacker,
+        victim_resp=ObservedResponse(ActorRole.VICTIM, 200, body=leak_body),
+        attacker_resp=ObservedResponse(ActorRole.ATTACKER, 200, body=leak_body),
+        anon_resp=ObservedResponse(ActorRole.ANONYMOUS, 200, body=leak_body),
+    )
+    assert pub_ev.verdict is Verdict.PUBLIC_BY_DESIGN
+    assert pub_ev.verdict.is_confirmed_vulnerability is False
+
+    unauth_ev = oracle.evaluate(
+        axis=AuthorizationAxis.HORIZONTAL,
+        victim_ctx=victim,
+        attacker_ctx=attacker,
+        victim_resp=ObservedResponse(ActorRole.VICTIM, 200, body=leak_body),
+        attacker_resp=ObservedResponse(ActorRole.ATTACKER, 200, body=leak_body),
+        anon_resp=ObservedResponse(ActorRole.ANONYMOUS, 200, body=leak_body),
+        require_auth=True,
+    )
+    assert unauth_ev.verdict is Verdict.CONFIRMED_UNAUTHENTICATED_EXPOSURE
+    assert unauth_ev.verdict.is_confirmed_vulnerability is True
+    assert unauth_ev.proof_tier is ProofTier.TIER_3_THREE_VIEW_SINGLETON
+    sarif = findings_to_sarif(
+        [
+            {
+                "case_id": "unauth-1",
+                "method": "GET",
+                "endpoint_template": "https://api.test/orders/{id}",
+                "axis": "horizontal",
+                "verdict": unauth_ev.verdict.value,
+                "reason": unauth_ev.reason,
+                "proof_tier": unauth_ev.proof_tier.value,
+                "leakage_ratio": unauth_ev.leakage_ratio,
+                "structural_congruence": unauth_ev.structural_congruence,
+                "matched_witness_digests": list(unauth_ev.matched_witness_digests),
+                "leaked_witnesses": [
+                    {
+                        "json_path": lw.json_path,
+                        "redacted_value": lw.redacted_value,
+                        "digest": lw.digest,
+                    }
+                    for lw in unauth_ev.leaked_witnesses
+                ],
+            }
+        ]
+    )
+    assert sarif["runs"][0]["results"][0]["ruleId"] == "VIPER-UNAUTH-EXPOSURE"
+
+    # 2. Custom denial status (e.g., Juice Shop HTTP 400 on cross-user access)
+    resp_400 = ObservedResponse(ActorRole.ATTACKER, 400, body='{"error":"Malicious activity"}')
+    blocked_ev = oracle.evaluate(
+        axis=AuthorizationAxis.HORIZONTAL,
+        victim_ctx=victim,
+        attacker_ctx=attacker,
+        victim_resp=ObservedResponse(ActorRole.VICTIM, 200, body=leak_body),
+        attacker_resp=resp_400,
+        anon_resp=ObservedResponse(ActorRole.ANONYMOUS, 401, body="{}"),
+    )
+    assert blocked_ev.verdict is Verdict.BLOCKED_MISSING_FACT
+
+    enforced_ev = oracle.evaluate(
+        axis=AuthorizationAxis.HORIZONTAL,
+        victim_ctx=victim,
+        attacker_ctx=attacker,
+        victim_resp=ObservedResponse(ActorRole.VICTIM, 200, body=leak_body),
+        attacker_resp=resp_400,
+        anon_resp=ObservedResponse(ActorRole.ANONYMOUS, 401, body="{}"),
+        extra_denial_statuses=(400,),
+    )
+    assert enforced_ev.verdict is Verdict.NON_VULNERABLE_ENFORCED
+
+    # 3. End-to-end CLI check (--require-auth and --denial-status) + YAML + verify-bundle
+    class _OptsApi(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def _send(self, code: int, body: Any) -> None:
+            raw = json.dumps(body).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:
+            auth = self.headers.get("Authorization", "")
+            if self.path == "/api/public-secret":
+                self._send(200, {"secret": "Sensitive PII 42"})
+                return
+            if self.path == "/api/Addresss/1":
+                if auth == "Bearer tok-alice":
+                    self._send(200, {"street": "742 Evergreen Terrace"})
+                elif auth == "Bearer tok-bob":
+                    self._send(400, {"error": "Malicious activity detected"})
+                else:
+                    self._send(401, {"error": "unauthorized"})
+                return
+            self._send(404, {"error": "not found"})
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _OptsApi)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        yml = tmp_path / "opts.yml"
+        yml.write_text(
+            f"""
+scope:
+  allowed_hosts:
+    - 127.0.0.1
+  denial_statuses:
+    - 400
+subjects:
+  victim:
+    token: tok-alice
+  attacker:
+    token: tok-bob
+scenarios:
+  - case_id: unauth-live
+    consumer:
+      method: GET
+      url: {base_url}/api/public-secret
+    require_auth: true
+  - case_id: deny-400-live
+    consumer:
+      method: GET
+      url: {base_url}/api/Addresss/1
+""",
+            encoding="utf-8",
+        )
+        env = dict(os.environ)
+        env["PYTHONPATH"] = "src"
+
+        yml_proc = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "viper_authz.cli",
+                "verify-live",
+                str(yml),
+                "--fail-on-finding",
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        assert yml_proc.returncode == 2
+        yml_out = json.loads(yml_proc.stdout)
+        yml_verdicts = {r["case_id"]: r["verdict"] for r in yml_out["findings"]}
+        assert yml_verdicts["unauth-live"] == "confirmed_unauthenticated_exposure"
+        assert yml_verdicts["deny-400-live"] == "non_vulnerable_enforced"
+
+        bundle = tmp_path / "bundle_opts.json"
+        bundle.write_text(
+            json.dumps(
+                {
+                    "cases": [
+                        {
+                            "case_id": "unauth-1",
+                            "axis": "horizontal",
+                            "endpoint": f"{base_url}/api/public-secret",
+                            "method": "GET",
+                            "require_auth": True,
+                            "responses": {
+                                "victim": {
+                                    "status": 200,
+                                    "body": '{"secret":"Leaky Private Value 9"}',
+                                },
+                                "attacker": {
+                                    "status": 200,
+                                    "body": '{"secret":"Leaky Private Value 9"}',
+                                },
+                                "anonymous": {
+                                    "status": 200,
+                                    "body": '{"secret":"Leaky Private Value 9"}',
+                                },
+                            },
+                        },
+                        {
+                            "case_id": "deny-400",
+                            "axis": "horizontal",
+                            "endpoint": f"{base_url}/api/Addresss/1",
+                            "method": "GET",
+                            "denial_statuses": [400],
+                            "responses": {
+                                "victim": {
+                                    "status": 200,
+                                    "body": '{"street":"742 Evergreen Terrace"}',
+                                },
+                                "attacker": {"status": 400, "body": '{"error":"Blocked"}'},
+                                "anonymous": {"status": 401, "body": "{}"},
+                            },
+                        },
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        bun_proc = subprocess.run(
+            [sys.executable, "-m", "viper_authz.cli", "verify-bundle", str(bundle)],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        assert bun_proc.returncode == 0
+        bun_out = json.loads(bun_proc.stdout)
+        verdicts = {r["case_id"]: r["verdict"] for r in bun_out["findings"]}
+        assert verdicts["unauth-1"] == "confirmed_unauthenticated_exposure"
+        assert verdicts["deny-400"] == "non_vulnerable_enforced"
+
+        chk_unauth = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "viper_authz.cli",
+                "check",
+                "--url",
+                f"{base_url}/api/public-secret",
+                "--victim-auth",
+                "Bearer tok-alice",
+                "--attacker-auth",
+                "Bearer tok-bob",
+                "--require-auth",
+                "--fail-on-finding",
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        assert chk_unauth.returncode == 2
+        assert "confirmed_unauthenticated_exposure" in chk_unauth.stdout
+
+        chk_deny = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "viper_authz.cli",
+                "check",
+                "--url",
+                f"{base_url}/api/Addresss/1",
+                "--victim-auth",
+                "Bearer tok-alice",
+                "--attacker-auth",
+                "Bearer tok-bob",
+                "--locus",
+                "path:2",
+                "--denial-status",
+                "400",
+                "--fail-on-finding",
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        assert chk_deny.returncode == 0
+        assert "non_vulnerable_enforced" in chk_deny.stdout
+    finally:
+        srv.shutdown()
+        srv.server_close()

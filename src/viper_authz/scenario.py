@@ -407,12 +407,16 @@ def run_live_scenario_config(
     verifier = AuthzVerifier()
     findings: list[VerificationFinding] = []
     verdict_counts: dict[str, int] = {}
+    default_denials = tuple(int(c) for c in (raw_scope.get("denial_statuses") or ()))
+    default_req_auth = bool(raw_scope.get("require_auth", False))
 
     for idx, entry in enumerate(raw_scenarios):
         if not isinstance(entry, Mapping):
             raise ValueError(f"scenario[{idx}] must be an object")
         case_id = str(entry.get("case_id") or f"scenario_{idx}")
         kind = str(entry.get("type") or "read").lower()
+        case_denials = tuple(int(c) for c in (entry.get("denial_statuses") or default_denials))
+        case_req_auth = bool(entry.get("require_auth", default_req_auth))
 
         if kind == "write":
             w_spec = LiveWriteScenarioSpec(
@@ -433,6 +437,7 @@ def run_live_scenario_config(
                     if isinstance(entry.get("peer_restore"), Mapping)
                     else None
                 ),
+                extra_denial_statuses=case_denials,
             )
             finding, *_ = verifier.verify_live_write(w_spec, executor=executor)
         elif kind == "read":
@@ -474,6 +479,8 @@ def run_live_scenario_config(
                 ),
                 object_type=str(entry.get("object_type") or "resource"),
                 collect_peer_self=bool(entry.get("collect_peer_self", True)),
+                require_auth=case_req_auth,
+                extra_denial_statuses=case_denials,
             )
             finding, _records = verifier.verify_live_scenario_with_executor(
                 r_spec, executor=executor

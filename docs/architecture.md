@@ -30,7 +30,7 @@ o : \mathrm{Subject} \times \mathrm{Handle}^{?} \to \mathrm{Response}
 R_V = o(V, r_V),\quad R_{A \to V} = o(A, r_V),\quad R_\varnothing = o(\varnothing, r_V),\quad R_{A \to A} = o(A, r_A)
 $$
 
-$R_{A \to A}$ is optional. with it you get 4-view mode. without it you get 3-view mode which needs more evidence to confirm a leak.
+$`R_{A \to A}`$ is optional. with it you get 4-view mode. without it you get 3-view mode which needs more evidence to confirm a leak.
 
 leaves that also show up for anonymous or in the attacker's own response get removed. what's left are the witnesses.
 
@@ -38,7 +38,7 @@ $$
 \mathcal{W}_V = \bigl\{ (p, v) \in \mathrm{InfLeaves}(R_V) \;:\; v \notin \mathrm{Values}(R_\varnothing \cup R_{A \to A}) \ \text{and}\ \mathrm{skel}(v) \notin \mathrm{Values}(R_\varnothing \cup R_{A \to A}) \bigr\}
 $$
 
-if a witness shows up in $R_{A \to V}$ it's a BOLA. values get matched against every scalar in the other responses no matter the path so renamed fields still get removed.
+if a witness shows up in $`R_{A \to V}`$ it's a BOLA. values get matched against every scalar in the other responses no matter the path so renamed fields still get removed.
 
 all the oracle equations in one place:
 
@@ -60,11 +60,11 @@ all the oracle equations in one place:
 gates run in order and the first one that matches wins.
 
 1. transport failed or a gateway sent 0/502/503/504 → `unresolved_transport`. victim couldn't read their own object or the body isn't JSON → `blocked_missing_fact`
-2. attacker got 401/403/404/405/410/422 or a login redirect or a GraphQL 200 with `errors` and empty `data` → `non_vulnerable_enforced`
+2. attacker got 401/403/404/405/410/422 (plus any configured `denial_statuses`) or a login redirect or a GraphQL 200 with `errors` and empty `data` → `non_vulnerable_enforced`
 3. shared cache headers like `Cache-Control: public` or `s-maxage` or `Age > 0` or a CDN hit → `unresolved_shared_cache`
-4. anonymous covers 85% or more of the victim's leaves → `public_by_design`
+4. anonymous covers 85% or more of the victim's leaves → `public_by_design` (or `confirmed_unauthenticated_exposure` when `require_auth` is set)
 5. a list with several users' records or any collection in 3-view mode → `blocked_missing_fact`. attacker's id in an ACL field like `acl` `shared_with` `members` → `shared_collaborative`
-6. work out $\mathcal{W}_V$. empty → `blocked_missing_fact`. a witness leaked into $R_{A \to V}$ → `confirmed_bola`. nothing leaked and $R_{A \to V}$ matches $R_{A \to A}$ on 70% or more of paths → `non_vulnerable_self_scoped`
+6. work out $`\mathcal{W}_V`$. empty → `blocked_missing_fact`. a witness leaked into $`R_{A \to V}`$ → `confirmed_bola`. nothing leaked and $`R_{A \to V}`$ matches $`R_{A \to A}`$ on 70% or more of paths → `non_vulnerable_self_scoped`
 
 in 3-view mode step 6 wants two leaked witnesses. one is enough if it's an identity field or has digits or `@` or spaces or is 8+ chars with at least 2.2 bits of entropy.
 
@@ -78,7 +78,7 @@ $$
 \kappa_V = \frac{\lvert \mathrm{TypePaths}(R_V) \cap \mathrm{TypePaths}(R_A) \rvert}{\max(\lvert \mathrm{TypePaths}(R_V) \rvert,\ 1)}
 $$
 
-anonymous denied plus either a leaked witness or $\kappa_V \ge 0.65$ with a non-empty attacker response gives `confirmed_bfla` at tier 3. there are only two privilege levels so check multi-level roles in pairs.
+anonymous denied plus either a leaked witness or $`\kappa_V \ge 0.65`$ with a non-empty attacker response gives `confirmed_bfla` at tier 3. there are only two privilege levels so check multi-level roles in pairs.
 
 ### thresholds
 
@@ -109,13 +109,14 @@ writes have no anonymous control. anonymous reading something means it's public.
 
 ## verdicts
 
-ten verdicts in three groups. only findings count as bugs. abstentions never count as true negatives.
+eleven verdicts in three groups. only findings count as bugs. abstentions never count as true negatives.
 
 | verdict | group | meaning |
 |---|---|---|
 | `confirmed_bola` | finding | victim-only data reached the attacker and anonymous was denied |
 | `confirmed_bola_write` | finding | the attacker's write changed the victim's state |
 | `confirmed_bfla` | finding | unprivileged caller got the privileged response and anonymous was denied |
+| `confirmed_unauthenticated_exposure` | finding | anonymous got 85% or more of the victim response when `require_auth` was set |
 | `non_vulnerable_enforced` | safe | denied or the write did nothing |
 | `non_vulnerable_self_scoped` | safe | handle ignored and the caller got their own record |
 | `public_by_design` | safe | anonymous sees 85% or more of the same data |

@@ -51,6 +51,19 @@ _RULES: tuple[dict[str, Any], ...] = (
         "properties": {"tags": ["security", "api", "OWASP-API5", "CWE-285"]},
     },
     {
+        "id": "VIPER-UNAUTH-EXPOSURE",
+        "name": "UnauthenticatedDataExposure",
+        "shortDescription": {"text": "Missing authentication on protected route"},
+        "fullDescription": {
+            "text": (
+                "An anonymous caller received >= 85% of a protected route's informative "
+                "JSON payload when authentication was marked required."
+            )
+        },
+        "defaultConfiguration": {"level": "error"},
+        "properties": {"tags": ["security", "api", "OWASP-API2", "CWE-306"]},
+    },
+    {
         "id": "VIPER-AUTHZ-INFO",
         "name": "AuthorizationCheckResult",
         "shortDescription": {"text": "Non-vulnerable or abstained authorization check"},
@@ -63,6 +76,7 @@ _VERDICT_TO_RULE = {
     Verdict.CONFIRMED_BOLA.value: ("VIPER-BOLA-READ", "error"),
     Verdict.CONFIRMED_BOLA_WRITE.value: ("VIPER-BOLA-WRITE", "error"),
     Verdict.CONFIRMED_BFLA.value: ("VIPER-BFLA", "error"),
+    Verdict.CONFIRMED_UNAUTHENTICATED_EXPOSURE.value: ("VIPER-UNAUTH-EXPOSURE", "error"),
 }
 
 _CONFIRMED_VERDICTS = frozenset(_VERDICT_TO_RULE.keys())

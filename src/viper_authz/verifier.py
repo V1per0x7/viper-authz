@@ -53,6 +53,8 @@ class LiveScenarioSpec:
     victim_baseline_from_producer: bool = False
     object_type: str = "resource"
     collect_peer_self: bool = True
+    require_auth: bool = False
+    extra_denial_statuses: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -68,6 +70,7 @@ class LiveWriteScenarioSpec:
     canary_value: str
     peer_read_request: ExactReplayRequest | None = None
     peer_restore_request: ExactReplayRequest | None = None
+    extra_denial_statuses: tuple[int, ...] = ()
 
 
 def _apply_locus_to_request(
@@ -251,6 +254,8 @@ class AuthzVerifier:
                 else None
             )
 
+            raw_denials = raw_case.get("denial_statuses") or ()
+            denials = tuple(int(c) for c in raw_denials)
             ev: OracleEvaluation = self.oracle.evaluate(
                 axis=axis,
                 victim_ctx=v_ctx,
@@ -259,6 +264,8 @@ class AuthzVerifier:
                 attacker_resp=a_resp,
                 anon_resp=anon_resp,
                 peer_self_resp=peer_resp,
+                require_auth=bool(raw_case.get("require_auth", False)),
+                extra_denial_statuses=denials,
             )
             finding = VerificationFinding(
                 case_id=case_id,
@@ -503,6 +510,8 @@ class AuthzVerifier:
             attacker_resp=attacker_resp,
             anon_resp=anon_resp,
             peer_self_resp=peer_self_resp,
+            require_auth=spec.require_auth,
+            extra_denial_statuses=spec.extra_denial_statuses,
         )
         finding = VerificationFinding(
             case_id=spec.case_id,
@@ -612,6 +621,7 @@ class AuthzVerifier:
             peer_pre=peer_pre,
             peer_post=peer_post,
             cleanup_verified=cleanup_verified,
+            extra_denial_statuses=spec.extra_denial_statuses,
         )
         finding = VerificationFinding(
             case_id=spec.case_id,

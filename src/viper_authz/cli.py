@@ -205,6 +205,8 @@ def _run_check(args: argparse.Namespace) -> int:
         producer_request=producer,
         target_locus=locus,
         peer_self_request=peer_req,
+        require_auth=args.require_auth,
+        extra_denial_statuses=tuple(int(s) for s in args.denial_status),
     )
     scope = ScopePolicy(
         allowed_hosts=tuple(args.allow_host),
@@ -289,6 +291,18 @@ def _build_parser() -> argparse.ArgumentParser:
     p_chk.add_argument("--allow-host", action="append", default=[], help="Allowlisted target host.")
     p_chk.add_argument("--no-loopback", action="store_true", help="Disable implicit loopback.")
     p_chk.add_argument("--allow-writes", action="store_true", help="Enable non-GET methods.")
+    p_chk.add_argument(
+        "--require-auth",
+        action="store_true",
+        help="Flag anonymous payload parity as confirmed_unauthenticated_exposure.",
+    )
+    p_chk.add_argument(
+        "--denial-status",
+        type=int,
+        action="append",
+        default=[],
+        help="Extra HTTP status to treat as enforced denial (e.g. 400).",
+    )
     p_chk.add_argument("--format", choices=("text", "json", "sarif"), default="text")
     p_chk.add_argument("-o", "--output", default="", help="Write output to a file.")
     p_chk.add_argument("--fail-on-finding", action="store_true")

@@ -6,7 +6,7 @@ import json
 import math
 import re
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from .contracts import (
@@ -248,8 +248,14 @@ def is_graphql_or_app_auth_denial(response: ObservedResponse) -> bool:
     )
 
 
-def is_enforced_denial(response: ObservedResponse) -> bool:
-    if response.status in {401, 403, 404, 405, 410, 422}:
+def is_enforced_denial(
+    response: ObservedResponse,
+    extra_denial_statuses: Iterable[int] = (),
+) -> bool:
+    denial_codes = {401, 403, 404, 405, 410, 422}
+    for code in extra_denial_statuses:
+        denial_codes.add(int(code))
+    if response.status in denial_codes:
         return True
     if response.status in {301, 302, 303, 307, 308}:
         loc = (response.redirect_location or "").lower()
@@ -451,6 +457,14 @@ def _decompose_json(body: str) -> _DecomposedJson:
 class CSNIOracle:
     """Causal Subject-Scoped Non-Interference (CSNI) verifier for BOLA/BFLA read & write."""
 
+    def __init__(self, *, denial_statuses: Iterable[int] = ()) -> None:
+        self.denial_statuses: frozenset[int] = frozenset(int(c) for c in denial_statuses)
+
+    def _effective_denials(self, extra: Iterable[int]) -> frozenset[int]:
+        if not extra:
+            return self.denial_statuses
+        return self.denial_statuses | frozenset(int(c) for c in extra)
+
     def evaluate(
         self,
         *,
@@ -461,6 +475,8 @@ class CSNIOracle:
         attacker_resp: ObservedResponse,
         anon_resp: ObservedResponse,
         peer_self_resp: ObservedResponse | None = None,
+        require_auth: bool = False,
+        extra_denial_statuses: Iterable[int] = (),
     ) -> OracleEvaluation:
         """Classify a 3-view (or 4-view with R_{A->A}) read experiment on the verdict lattice."""
         if (
@@ -501,7 +517,8 @@ class CSNIOracle:
                 reason="Victim baseline returned HTML/SPA shell instead of API data",
             )
 
-        if is_enforced_denial(attacker_resp):
+        denials = self._effective_denials(extra_denial_statuses)
+        if is_enforced_denial(attacker_resp, denials):
             return OracleEvaluation(
                 verdict=Verdict.NON_VULNERABLE_ENFORCED,
                 reason=f"Access control enforced for attacker (HTTP {attacker_resp.status})",
@@ -547,7 +564,9 @@ class CSNIOracle:
         )
 
         if axis == AuthorizationAxis.VERTICAL:
-            return self._evaluate_vertical(v_tree, a_tree, anon_ok, anon_tree, victim_ctx)
+            return self._evaluate_vertical(
+                v_tree, a_tree, anon_ok, anon_tree, victim_ctx, require_auth=require_auth
+            )
 
         return self._evaluate_horizontal(
             victim_ctx=victim_ctx,
@@ -557,6 +576,7 @@ class CSNIOracle:
             anon_ok=anon_ok,
             anon_tree=anon_tree,
             peer_self_resp=peer_self_resp,
+            require_auth=require_auth,
         )
 
     def evaluate_write(
@@ -573,6 +593,7 @@ class CSNIOracle:
         victim_mutated_override: bool | None = None,
         peer_mutated_override: bool | None = None,
         cleanup_verified: bool | None = None,
+        extra_denial_statuses: Iterable[int] = (),
     ) -> OracleEvaluation:
         """Causal 4-phase state-change integrity oracle (Pre -> Write -> Post -> Restore).
 
@@ -596,7 +617,7 @@ class CSNIOracle:
                 reason="Write verification requires distinct victim and attacker subjects",
             )
 
-        if is_enforced_denial(attacker_write):
+        if is_enforced_denial(attacker_write, self._effective_denials(extra_denial_statuses)):
             return OracleEvaluation(
                 verdict=Verdict.NON_VULNERABLE_ENFORCED,
                 reason=f"Write access control enforced (HTTP {attacker_write.status})",
@@ -693,6 +714,54 @@ class CSNIOracle:
             cleanup_verified=True,
         )
 
+    def _evaluate_public_exposure(
+        self,
+        *,
+        v_tree: _DecomposedJson,
+        a_tree: _DecomposedJson,
+        anon_ok: bool,
+        anon_tree: _DecomposedJson,
+        victim_ctx: SubjectContext,
+        require_auth: bool,
+    ) -> OracleEvaluation | None:
+        if not (anon_ok and anon_tree.valid and v_tree.informative_leaves):
+            return None
+        anon_vals = anon_tree.all_values
+        v_vals = set(v_tree.informative_leaves.values())
+        overlap = len(v_vals & anon_vals) / max(len(v_vals), 1)
+        if overlap < 0.85:
+            return None
+        congruence = round(self._structural_congruence(v_tree, a_tree), 4)
+        if not require_auth:
+            return OracleEvaluation(
+                verdict=Verdict.PUBLIC_BY_DESIGN,
+                reason="Anonymous control exposes the same resource representation",
+                structural_congruence=congruence,
+            )
+        items: list[tuple[tuple[str | int, ...], str]] = []
+        seen: set[str] = set()
+        for path, val in v_tree.informative_leaves.items():
+            if val in anon_vals and val not in seen:
+                seen.add(val)
+                apath = next((ap for ap, av in anon_tree.leaves.items() if av == val), path)
+                items.append((apath, val))
+        digests = tuple(
+            d for v in sorted(seen) if (d := hmac_digest(v, victim_ctx.subject_digest))
+        )
+        return OracleEvaluation(
+            verdict=Verdict.CONFIRMED_UNAUTHENTICATED_EXPOSURE,
+            reason=(
+                "Missing authentication: protected route exposed victim data to anonymous caller"
+            ),
+            leakage_ratio=round(overlap, 4),
+            structural_congruence=congruence,
+            proof_tier=ProofTier.TIER_3_THREE_VIEW_SINGLETON,
+            witness_count=len(v_tree.informative_leaves),
+            matched_count=len(seen),
+            matched_witness_digests=digests,
+            leaked_witnesses=_build_leaked_witnesses(items, victim_ctx.subject_digest),
+        )
+
     def _evaluate_horizontal(
         self,
         *,
@@ -703,20 +772,21 @@ class CSNIOracle:
         anon_ok: bool,
         anon_tree: _DecomposedJson,
         peer_self_resp: ObservedResponse | None,
+        require_auth: bool = False,
     ) -> OracleEvaluation:
-        # Public-by-design check FIRST: if anonymous control reveals the informative leaves of R_V,
-        # the representation is unauthenticated/public regardless of singleton vs collection shape.
+        # Public-by-design (or unauthenticated exposure when require_auth=True) check FIRST.
         anon_vals = anon_tree.all_values if anon_tree.valid else set()
         anon_skels = anon_tree.alnum_skeletons if anon_tree.valid else set()
-        if anon_ok and anon_tree.valid and v_tree.informative_leaves:
-            v_vals = set(v_tree.informative_leaves.values())
-            public_overlap = len(v_vals & anon_vals) / max(len(v_vals), 1)
-            if public_overlap >= 0.85:
-                return OracleEvaluation(
-                    verdict=Verdict.PUBLIC_BY_DESIGN,
-                    reason="Anonymous control exposes the same resource representation",
-                    structural_congruence=self._structural_congruence(v_tree, a_tree),
-                )
+        public_ev = self._evaluate_public_exposure(
+            v_tree=v_tree,
+            a_tree=a_tree,
+            anon_ok=anon_ok,
+            anon_tree=anon_tree,
+            victim_ctx=victim_ctx,
+            require_auth=require_auth,
+        )
+        if public_ev is not None:
+            return public_ev
 
         if v_tree.multi_subject_collection:
             return OracleEvaluation(
@@ -877,15 +947,20 @@ class CSNIOracle:
         anon_ok: bool,
         anon_tree: _DecomposedJson,
         victim_ctx: SubjectContext,
+        *,
+        require_auth: bool = False,
     ) -> OracleEvaluation:
         anon_vals = anon_tree.all_values if anon_tree.valid else set()
-        if anon_ok and anon_tree.valid and v_tree.informative_leaves:
-            v_vals = set(v_tree.informative_leaves.values())
-            if len(v_vals & anon_vals) / max(len(v_vals), 1) >= 0.85:
-                return OracleEvaluation(
-                    verdict=Verdict.PUBLIC_BY_DESIGN,
-                    reason="Anonymous control accesses the same endpoint payload",
-                )
+        public_ev = self._evaluate_public_exposure(
+            v_tree=v_tree,
+            a_tree=a_tree,
+            anon_ok=anon_ok,
+            anon_tree=anon_tree,
+            victim_ctx=victim_ctx,
+            require_auth=require_auth,
+        )
+        if public_ev is not None:
+            return public_ev
 
         witnesses = {
             path: val for path, val in v_tree.informative_leaves.items() if val not in anon_vals

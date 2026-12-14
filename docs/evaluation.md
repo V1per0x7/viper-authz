@@ -164,7 +164,7 @@ tested on `v20.5.0`. 13 checks and 57 requests. both write rollbacks verified. s
 | Naive-200 | 5 | 4 | 4 | 0 | 0 | 0.556 | 1.000 | 0.714 | 0.500 | 7/13 |
 | VIPER-v1 | 3 | 0 | 4 | 0 | 6 | 1.000 | 0.600 | 0.750 | 0.000 | 5/13 |
 
-Juice Shop sends HTTP 400 (`"Malicious activity detected"`) on cross-user reads to `/api/Addresss/{id}` and `/api/Cards/{id}`. CSNI does not treat 400 as an auth denial so those two rows end in `blocked_missing_fact`.
+Juice Shop sends HTTP 400 (`"Malicious activity detected"`) on cross-user reads to `/api/Addresss/{id}` and `/api/Cards/{id}`. by default CSNI does not treat 400 as an auth denial so those two rows end in `blocked_missing_fact`. pass `--denial-status 400` or set `denial_statuses: [400]` to classify them as `non_vulnerable_enforced`.
 
 <details>
 <summary>all 13 Juice Shop rows</summary>
@@ -263,7 +263,7 @@ Juice Shop sends HTTP 400 (`"Malicious activity detected"`) on cross-user reads 
 
 ## limitations
 
-- endpoints that hand private data to anonymous (VAmPI `GET /users/v1/_debug` and DVGA `pastes(public: false)`) come back `public_by_design`. catching missing auth needs a separate policy check
+- by default endpoints that hand private data to anonymous (VAmPI `GET /users/v1/_debug` and DVGA `pastes(public: false)`) come back `public_by_design`. pass `--require-auth` or `require_auth: true` on sensitive routes to report `confirmed_unauthenticated_exposure` instead
 - OWASP crAPI hasn't been tested. it's a docker compose stack with postgres and mongodb and java/go/python services behind nginx and wants about 6 to 8 GiB of RAM. no harness yet
 - the post-read runs right after the write. a `202 Accepted` job that finishes later shows up as `non_vulnerable_enforced`
 - signed URLs and server nonces and timestamps under odd key names don't get stripped. in 3-view mode they can turn into false witnesses. 4-view mode removes most of them
