@@ -4,7 +4,7 @@ checks REST and GraphQL APIs for broken object and function level authorization 
 
 it sends the same request as four callers: the owner, another user, an anonymous client and the other user on their own object. anything those responses share gets thrown out. a leak is only reported when the owner's data shows up in someone else's response. writes are checked with a canary value and rolled back after.
 
-early beta (v0.3.0). tested on [OWASP VAmPI](https://github.com/erev0s/VAmPI) and [DVGA](https://github.com/dolevf/Damn-Vulnerable-GraphQL-Application). MIT license.
+early beta (v0.3.0). tested on [OWASP VAmPI](https://github.com/erev0s/VAmPI), [DVGA](https://github.com/dolevf/Damn-Vulnerable-GraphQL-Application), [Damn Vulnerable RESTaurant](https://github.com/theowni/Damn-Vulnerable-RESTaurant-API-Game) and [OWASP Juice Shop](https://github.com/juice-shop/juice-shop). MIT license.
 
 ![viper-authz architecture](docs/assets/architecture.png)
 
@@ -63,18 +63,18 @@ print(finding.verdict.value, finding.proof_tier.value)
 
 ## benchmarks
 
-52 checks over three suites. compared with "any 2xx is a bug" (Naive-200), 70% body similarity (Similarity-70%) and the regex heuristic this project started as (VIPER-v1).
+79 checks over five suites. compared with "any 2xx is a bug" (Naive-200), 70% body similarity (Similarity-70%) and the regex heuristic this project started as (VIPER-v1).
 
 ![benchmark results](docs/assets/benchmarks.png)
 
-the real targets only have 4 vulnerable rows from 3 bugs so take those numbers with that in mind. most positives and the only BFLA case come from the built-in lab. every row is in [docs/evaluation.md](docs/evaluation.md) and the scripts are in [benchmarks/](benchmarks/).
+the four real targets account for 13 vulnerable rows from 12 bugs, including 3 external BFLA cases. every row is in [docs/evaluation.md](docs/evaluation.md) and the scripts are in [benchmarks/](benchmarks/).
 
 ## repo layout
 
 ```text
 src/viper_authz/   the package
 tests/             pytest + hypothesis
-benchmarks/        vampi.py and dvga.py harnesses
+benchmarks/        vampi.py, dvga.py, dv_restaurant.py, juice_shop.py
 docs/              architecture.md, evaluation.md, images
 scripts/           make_figures.py (redraws docs/assets)
 ```

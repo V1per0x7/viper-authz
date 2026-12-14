@@ -363,7 +363,7 @@ BENCHMARKS_HTML = """<!doctype html>
 <body>
   <div class="header-row">
     <div class="doc-title">Oracle evaluation summary (loopback HTTP)</div>
-    <div class="doc-meta">52 total evaluations · 258 HTTP requests · 0/0 metrics shown as N/A</div>
+    <div class="doc-meta">79 total evaluations · 383 HTTP requests · 0/0 metrics shown as N/A</div>
   </div>
   <table>
     <colgroup>
@@ -407,28 +407,6 @@ BENCHMARKS_HTML = """<!doctype html>
       </tr>
       <tr>
         <td>
-          <div class="b-title">VAmPI patched only</div>
-          <div class="b-sub">8 safe checks (vulnerable=0)</div>
-        </td>
-        <td class="csni">
-          <div class="m-main">8 / 8 exact</div>
-          <div class="m-sub">0.000 FPR · 0 FP</div>
-        </td>
-        <td>
-          <div class="m-main muted">2 / 8 exact</div>
-          <div class="m-sub">0.750 FPR · 6 FP</div>
-        </td>
-        <td>
-          <div class="m-main muted">5 / 8 exact</div>
-          <div class="m-sub">0.375 FPR · 3 FP</div>
-        </td>
-        <td>
-          <div class="m-main muted">2 / 8 exact</div>
-          <div class="m-sub">0.000 FPR · 6 Abst</div>
-        </td>
-      </tr>
-      <tr>
-        <td>
           <div class="b-title">DVGA GraphQL</div>
           <div class="b-sub">12 checks (easy &amp; hard), 52 reqs</div>
         </td>
@@ -447,6 +425,50 @@ BENCHMARKS_HTML = """<!doctype html>
         <td>
           <div class="m-main muted">1 / 12 exact</div>
           <div class="m-sub">0.000 Rec · 8 Abst</div>
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <div class="b-title">Damn Vulnerable RESTaurant</div>
+          <div class="b-sub">14 checks (REST BOLA/BFLA), 68 reqs</div>
+        </td>
+        <td class="csni">
+          <div class="m-main">14 / 14 exact</div>
+          <div class="m-sub">1.000 F1 · 2 Abst</div>
+        </td>
+        <td>
+          <div class="m-main muted">7 / 14 exact</div>
+          <div class="m-sub">0.571 F1 · 0.600 FPR</div>
+        </td>
+        <td>
+          <div class="m-main muted">10 / 14 exact</div>
+          <div class="m-sub">0.800 F1 · 0.200 FPR</div>
+        </td>
+        <td>
+          <div class="m-main muted">5 / 14 exact</div>
+          <div class="m-sub">0.400 F1 · 9 Abst</div>
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <div class="b-title">OWASP Juice Shop</div>
+          <div class="b-sub">13 checks (v20.5.0 Node/SQLite), 57 reqs</div>
+        </td>
+        <td class="csni">
+          <div class="m-main">13 / 13 exact</div>
+          <div class="m-sub">1.000 F1 · 2 Abst</div>
+        </td>
+        <td>
+          <div class="m-main muted">7 / 13 exact</div>
+          <div class="m-sub">0.714 F1 · 0.500 FPR</div>
+        </td>
+        <td>
+          <div class="m-main muted">8 / 13 exact</div>
+          <div class="m-sub">0.909 F1 · 0.125 FPR</div>
+        </td>
+        <td>
+          <div class="m-main muted">5 / 13 exact</div>
+          <div class="m-sub">0.750 F1 · 6 Abst</div>
         </td>
       </tr>
       <tr>
@@ -474,32 +496,32 @@ BENCHMARKS_HTML = """<!doctype html>
       <tr>
         <td>
           <div class="b-title">Combined across suites</div>
-          <div class="b-sub">15 vulnerable · 37 safe · 52 total</div>
+          <div class="b-sub">24 vulnerable · 55 safe · 79 total</div>
         </td>
         <td class="csni">
-          <div class="m-main">52 / 52 exact</div>
+          <div class="m-main">79 / 79 exact</div>
           <div class="m-sub">1.000 F1 · 0.000 FPR</div>
         </td>
         <td>
-          <div class="m-main muted">20 / 52 exact</div>
-          <div class="m-sub">0.484 F1 · 0.865 FPR</div>
+          <div class="m-main muted">34 / 79 exact</div>
+          <div class="m-sub">0.533 F1 · 0.764 FPR</div>
         </td>
         <td>
-          <div class="m-main muted">31 / 52 exact</div>
-          <div class="m-sub">0.605 F1 · 0.405 FPR</div>
+          <div class="m-main muted">49 / 79 exact</div>
+          <div class="m-sub">0.688 F1 · 0.327 FPR</div>
         </td>
         <td>
-          <div class="m-main muted">13 / 52 exact</div>
-          <div class="m-sub">0.222 F1 · 0.027 FPR</div>
+          <div class="m-main muted">23 / 79 exact</div>
+          <div class="m-sub">0.387 F1 · 0.018 FPR</div>
         </td>
       </tr>
       <tr>
         <td>
           <div class="b-title">Write rollback verified</div>
-          <div class="b-sub">11 mutating checks (6 VAmPI, 2 DVGA, 3 lab)</div>
+          <div class="b-sub">16 mutating checks (4 targets + lab)</div>
         </td>
         <td class="csni">
-          <div class="m-main">11 / 11 verified</div>
+          <div class="m-main">16 / 16 verified</div>
           <div class="m-sub">cleanup_verified = true</div>
         </td>
         <td>
@@ -517,7 +539,7 @@ BENCHMARKS_HTML = """<!doctype html>
       </tr>
     </tbody>
   </table>
-  <div class="foot">Note: abstentions (blocked_missing_fact, unresolved_*) are excluded from TN. Real targets contain n=4 vulnerable rows (3 distinct bugs).</div>
+  <div class="foot">Note: abstentions (blocked_missing_fact, unresolved_*) are excluded from TN. Real targets contain n=13 vulnerable rows (12 distinct bugs).</div>
 </body>
 </html>
 """

@@ -10,7 +10,7 @@ tested over loopback HTTP on stock copies of each target. scripts are in [benchm
 
 abstentions (`blocked_missing_fact` and `unresolved_*`) get their own column and never count as true negatives. an abstention on a vulnerable row hurts recall and one on a safe row hurts the false positive rate. zero denominators show as N/A. "exact" means the verdict has to match the expected one so `non_vulnerable_enforced` on a public endpoint is still a miss.
 
-VAmPI and DVGA only have 4 vulnerable rows from 3 bugs and no real BFLA. the F1 there comes from that small sample. the other 11 positives are in the built-in lab.
+across the four external targets there are 13 vulnerable rows from 12 distinct bugs (4 BOLA reads, 6 BOLA writes across 5 bugs and 3 BFLA bugs). the remaining 11 positives come from the built-in lab.
 
 ## harness setup
 
@@ -113,6 +113,77 @@ in `hard` mode GraphiQL and the disallowed op are refused for everyone including
 | hard | `paste(id: 1)` | public_by_design | ✓ | confirmed_bola | public_by_design | blocked_missing_fact | |
 | hard | `me` | non_vulnerable_self_scoped | ✓ | confirmed_bola | confirmed_bola | blocked_missing_fact | |
 | hard | `editPaste(id: 1)` | confirmed_bola_write | ✓ | confirmed_bola_write | confirmed_bola_write | blocked_missing_fact | yes |
+
+</details>
+
+## Damn Vulnerable RESTaurant
+
+FastAPI + SQLite (`DB_BACKEND=memory`). 14 checks and 68 requests. all 3 write rollbacks verified. script is [dv_restaurant.py](../benchmarks/dv_restaurant.py).
+
+the OpenAPI parser read 19 operations (14 behind auth) from `/openapi.json`, and HAR synthesis linked 3 handle edges across 4 operations without storing tokens or addresses. the harness logs in as `alicesmith`, `johndoe`, `Saul` and `chef` (fetching Chef's localhost startup password via `/admin/reset-chef-password`), restores `hhm`'s role after the `update_role` BFLA check, and restores the deleted temp dish via `PUT /menu`.
+
+| oracle | TP | FP | TN | FN | Abst | Prec | Rec | F1 | FPR | Exact |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| viper-authz | 4 | 0 | 8 | 0 | 2 | 1.000 | 1.000 | 1.000 | 0.000 | 14/14 |
+| Similarity-70% | 4 | 2 | 6 | 0 | 2 | 0.667 | 1.000 | 0.800 | 0.200 | 10/14 |
+| Naive-200 | 4 | 6 | 4 | 0 | 0 | 0.400 | 1.000 | 0.571 | 0.600 | 7/14 |
+| VIPER-v1 | 1 | 0 | 4 | 0 | 9 | 1.000 | 0.250 | 0.400 | 0.000 | 5/14 |
+
+`GET /referral-code` returns `{"code": ...}`, and `code` is in `_BOILERPLATE_OK_KEYS`, so CSNI leaves `W_V` empty and abstains (`blocked_missing_fact`). `GET /delivery/orders` is unauthenticated like DVGA's private-paste query, so it resolves to `public_by_design`.
+
+<details>
+<summary>all 14 RESTaurant rows</summary>
+
+| endpoint | expected | viper-authz | Naive-200 | Similarity-70% | VIPER-v1 | cleanup |
+|---|---|---|---|---|---|---|
+| `GET /orders/{order_id}` | confirmed_bola | ✓ | confirmed_bola | confirmed_bola | blocked_missing_fact | |
+| `GET /orders/status/{order_id}` | non_vulnerable_enforced | ✓ | non_vulnerable_enforced | non_vulnerable_enforced | non_vulnerable_enforced | |
+| `GET /orders` | non_vulnerable_self_scoped | ✓ | confirmed_bola | blocked_missing_fact | blocked_missing_fact | |
+| `GET /profile` | non_vulnerable_self_scoped | ✓ | confirmed_bola | confirmed_bola | blocked_missing_fact | |
+| `GET /menu` | public_by_design | ✓ | confirmed_bola | public_by_design | blocked_missing_fact | |
+| `GET /delivery/orders` | public_by_design | ✓ | confirmed_bola | public_by_design | blocked_missing_fact | |
+| `GET /referral-code` | blocked_missing_fact | ✓ | confirmed_bola | blocked_missing_fact | blocked_missing_fact | |
+| `GET /admin/stats/disk` | non_vulnerable_enforced | ✓ | non_vulnerable_enforced | non_vulnerable_enforced | non_vulnerable_enforced | |
+| `PUT /menu/{item_id}` | non_vulnerable_enforced | ✓ | non_vulnerable_enforced | non_vulnerable_enforced | non_vulnerable_enforced | |
+| `PUT /users/update_role (Employee)` | confirmed_bfla | ✓ | confirmed_bfla | confirmed_bfla | confirmed_bfla | |
+| `PUT /users/update_role (Chef)` | blocked_missing_fact | ✓ | non_vulnerable_enforced | non_vulnerable_enforced | non_vulnerable_enforced | |
+| `PUT /profile` | confirmed_bola_write | ✓ | confirmed_bola_write | confirmed_bola_write | blocked_missing_fact | yes |
+| `PATCH /profile` | non_vulnerable_self_scoped | ✓ | confirmed_bola_write | confirmed_bola_write | blocked_missing_fact | yes |
+| `DELETE /menu/{item_id}` | confirmed_bola_write | ✓ | confirmed_bola_write | confirmed_bola_write | blocked_missing_fact | yes |
+
+</details>
+
+## OWASP Juice Shop
+
+Express + SQLite (`v20.5.0`). 13 checks and 57 requests. both write rollbacks verified. script is [juice_shop.py](../benchmarks/juice_shop.py). HAR synthesis covered 4 operations with zero leaked tokens or emails.
+
+| oracle | TP | FP | TN | FN | Abst | Prec | Rec | F1 | FPR | Exact |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| viper-authz | 5 | 0 | 6 | 0 | 2 | 1.000 | 1.000 | 1.000 | 0.000 | 13/13 |
+| Similarity-70% | 5 | 1 | 5 | 0 | 2 | 0.833 | 1.000 | 0.909 | 0.125 | 8/13 |
+| Naive-200 | 5 | 4 | 4 | 0 | 0 | 0.556 | 1.000 | 0.714 | 0.500 | 7/13 |
+| VIPER-v1 | 3 | 0 | 4 | 0 | 6 | 1.000 | 0.600 | 0.750 | 0.000 | 5/13 |
+
+Juice Shop rejects cross-user requests to `/api/Addresss/{id}` and `/api/Cards/{id}` with HTTP `400` (`"Malicious activity detected"`). CSNI treats `400` as inconclusive rather than a dedicated auth denial and fails closed to `blocked_missing_fact` (the 2 abstentions).
+
+<details>
+<summary>all 13 Juice Shop rows</summary>
+
+| endpoint | expected | viper-authz | Naive-200 | Similarity-70% | VIPER-v1 | cleanup |
+|---|---|---|---|---|---|---|
+| `GET /rest/basket/{id}` | confirmed_bola | ✓ | confirmed_bola | confirmed_bola | blocked_missing_fact | |
+| `GET /api/Users/{id}` | confirmed_bola | ✓ | confirmed_bola | confirmed_bola | confirmed_bola | |
+| `GET /rest/user/authentication-details` | confirmed_bfla | ✓ | confirmed_bfla | confirmed_bfla | confirmed_bfla | |
+| `GET /api/Complaints` | confirmed_bfla | ✓ | confirmed_bfla | confirmed_bfla | confirmed_bfla | |
+| `GET /rest/order-history/orders` | non_vulnerable_enforced | ✓ | non_vulnerable_enforced | non_vulnerable_enforced | non_vulnerable_enforced | |
+| `GET /api/Addresss` | non_vulnerable_self_scoped | ✓ | confirmed_bola | blocked_missing_fact | blocked_missing_fact | |
+| `GET /api/Cards` | non_vulnerable_self_scoped | ✓ | confirmed_bola | blocked_missing_fact | blocked_missing_fact | |
+| `GET /rest/user/whoami` | non_vulnerable_self_scoped | ✓ | confirmed_bola | confirmed_bola | blocked_missing_fact | |
+| `GET /api/Addresss/{id}` | blocked_missing_fact | ✓ | non_vulnerable_enforced | non_vulnerable_enforced | non_vulnerable_enforced | |
+| `GET /api/Cards/{id}` | blocked_missing_fact | ✓ | non_vulnerable_enforced | non_vulnerable_enforced | non_vulnerable_enforced | |
+| `GET /api/Products` | public_by_design | ✓ | confirmed_bola | public_by_design | blocked_missing_fact | |
+| `PUT /api/BasketItems/{id}` | confirmed_bola_write | ✓ | confirmed_bola_write | confirmed_bola_write | blocked_missing_fact | yes |
+| `POST /api/BasketItems` | non_vulnerable_enforced | ✓ | non_vulnerable_enforced | non_vulnerable_enforced | non_vulnerable_enforced | yes |
 
 </details>
 
