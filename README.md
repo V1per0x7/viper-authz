@@ -11,6 +11,14 @@ early beta (v0.4.0). tested on [OWASP VAmPI](https://github.com/erev0s/VAmPI), [
 ## install
 
 ```bash
+pip install viper-authz
+# or isolated CLI install:
+pipx install viper-authz
+```
+
+from source:
+
+```bash
 git clone https://github.com/V1per0x7/viper-authz
 cd viper-authz
 pip install -e ".[dev]"
