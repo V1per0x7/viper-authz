@@ -10,7 +10,7 @@ tested over loopback HTTP on stock copies of each target. scripts are in [benchm
 
 abstentions (`blocked_missing_fact` and `unresolved_*`) get their own column and never count as true negatives. an abstention on a vulnerable row hurts recall and one on a safe row hurts the false positive rate. zero denominators show as N/A. "exact" means the verdict has to match the expected one so `non_vulnerable_enforced` on a public endpoint is still a miss.
 
-across the four external targets there are 13 vulnerable rows from 12 distinct bugs (4 BOLA reads, 6 BOLA writes across 5 bugs and 3 BFLA bugs). the remaining 11 positives come from the built-in lab.
+across the four external targets there are 13 vulnerable rows from 12 bugs including 3 BFLA bugs. the other 11 positives are in the built-in lab.
 
 ## harness setup
 
@@ -118,9 +118,9 @@ in `hard` mode GraphiQL and the disallowed op are refused for everyone including
 
 ## Damn Vulnerable RESTaurant
 
-FastAPI + SQLite (`DB_BACKEND=memory`). 14 checks and 68 requests. all 3 write rollbacks verified. script is [dv_restaurant.py](../benchmarks/dv_restaurant.py).
+tested on `DB_BACKEND=memory` mode. 14 checks and 68 requests. all 3 write rollbacks verified. script is [dv_restaurant.py](../benchmarks/dv_restaurant.py).
 
-the OpenAPI parser read 19 operations (14 behind auth) from `/openapi.json`, and HAR synthesis linked 3 handle edges across 4 operations without storing tokens or addresses. the harness logs in as `alicesmith`, `johndoe`, `Saul` and `chef` (fetching Chef's localhost startup password via `/admin/reset-chef-password`), restores `hhm`'s role after the `update_role` BFLA check, and restores the deleted temp dish via `PUT /menu`.
+the OpenAPI parser read 19 operations (14 behind auth) from `/openapi.json`. HAR synthesis linked 3 handle edges across 4 operations without storing values. the harness logs in as `alicesmith` `johndoe` `Saul` and `chef` using `/admin/reset-chef-password` for Chef. it puts `hhm`'s role back after `update_role` and puts the deleted menu item back via `PUT /menu`.
 
 | oracle | TP | FP | TN | FN | Abst | Prec | Rec | F1 | FPR | Exact |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -129,7 +129,7 @@ the OpenAPI parser read 19 operations (14 behind auth) from `/openapi.json`, and
 | Naive-200 | 4 | 6 | 4 | 0 | 0 | 0.400 | 1.000 | 0.571 | 0.600 | 7/14 |
 | VIPER-v1 | 1 | 0 | 4 | 0 | 9 | 1.000 | 0.250 | 0.400 | 0.000 | 5/14 |
 
-`GET /referral-code` returns `{"code": ...}`, and `code` is in `_BOILERPLATE_OK_KEYS`, so CSNI leaves `W_V` empty and abstains (`blocked_missing_fact`). `GET /delivery/orders` is unauthenticated like DVGA's private-paste query, so it resolves to `public_by_design`.
+`GET /referral-code` returns `{"code": ...}` and `code` is in `_BOILERPLATE_OK_KEYS` so CSNI leaves `W_V` empty and says `blocked_missing_fact`. `GET /delivery/orders` has no auth check so it matches anonymous and gives `public_by_design`.
 
 <details>
 <summary>all 14 RESTaurant rows</summary>
@@ -155,7 +155,7 @@ the OpenAPI parser read 19 operations (14 behind auth) from `/openapi.json`, and
 
 ## OWASP Juice Shop
 
-Express + SQLite (`v20.5.0`). 13 checks and 57 requests. both write rollbacks verified. script is [juice_shop.py](../benchmarks/juice_shop.py). HAR synthesis covered 4 operations with zero leaked tokens or emails.
+tested on `v20.5.0`. 13 checks and 57 requests. both write rollbacks verified. script is [juice_shop.py](../benchmarks/juice_shop.py). HAR synthesis covered 4 operations with zero leaked tokens or emails.
 
 | oracle | TP | FP | TN | FN | Abst | Prec | Rec | F1 | FPR | Exact |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -164,7 +164,7 @@ Express + SQLite (`v20.5.0`). 13 checks and 57 requests. both write rollbacks ve
 | Naive-200 | 5 | 4 | 4 | 0 | 0 | 0.556 | 1.000 | 0.714 | 0.500 | 7/13 |
 | VIPER-v1 | 3 | 0 | 4 | 0 | 6 | 1.000 | 0.600 | 0.750 | 0.000 | 5/13 |
 
-Juice Shop rejects cross-user requests to `/api/Addresss/{id}` and `/api/Cards/{id}` with HTTP `400` (`"Malicious activity detected"`). CSNI treats `400` as inconclusive rather than a dedicated auth denial and fails closed to `blocked_missing_fact` (the 2 abstentions).
+Juice Shop sends HTTP 400 (`"Malicious activity detected"`) on cross-user reads to `/api/Addresss/{id}` and `/api/Cards/{id}`. CSNI does not treat 400 as an auth denial so those two rows end in `blocked_missing_fact`.
 
 <details>
 <summary>all 13 Juice Shop rows</summary>
@@ -189,7 +189,7 @@ Juice Shop rejects cross-user requests to `/api/Addresss/{id}` and `/api/Cards/{
 
 ## false-positive stress suite
 
-12 non-vulnerable decoys over loopback HTTP (44 requests, both write rollbacks verified) via [fp_stress.py](../benchmarks/fp_stress.py). tests rotating `request_id`/`trace_id`/`nonce` noise, ETag churn, paginated global vs self-scoped lists, nested ACLs, GraphQL HTTP 200 denials, CDN caches, SPA HTML shells, and silent 202 writes.
+12 non-vulnerable decoys over loopback HTTP (44 requests and both write rollbacks verified). script is [fp_stress.py](../benchmarks/fp_stress.py). covers rotating noise fields and ETag churn and paginated lists and nested ACLs and GraphQL 200 denials and CDN cache headers and SPA HTML shells and silent 202 writes.
 
 | oracle | TP | FP | TN | FN | Abst | Prec | Rec | F1 | FPR | Exact |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|

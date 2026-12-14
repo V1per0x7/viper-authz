@@ -30,23 +30,36 @@ offline from a spec or a HAR file or a recorded bundle:
 ```bash
 viper-authz graph-from-openapi openapi3.yml
 viper-authz graph-from-har --synthesize-edges trace.har
-viper-authz verify-bundle bundle.json --format sarif
+viper-authz verify-bundle bundle.json
 ```
 
-live against a running server from the CLI (`check` for one route or `verify-live` with a YAML/JSON scenario file supporting `login` requests and custom headers):
+against a running server you use the python API for now. by default `ScopePolicy` only allows loopback and read-only methods.
 
-```bash
-viper-authz check \
-  --url http://127.0.0.1:8080/api/orders/ord_0001 \
-  --peer-url http://127.0.0.1:8080/api/orders/ord_0002 \
-  --victim-auth "Bearer ALICE_JWT" \
-  --attacker-auth "Bearer BOB_JWT" \
-  --victim-header "X-Tenant-ID: t1"
+```python
+from viper_authz import (
+    ActorRole, AuthorizationAxis, AuthzVerifier, ExactReplayRequest,
+    InsertionLocusV1, LiveScenarioSpec, ScopePolicy, SubjectContext,
+)
 
-viper-authz verify-live scenario.yml --format sarif -o results.sarif --fail-on-finding
+victim = SubjectContext(ActorRole.VICTIM, "subj_alice", principal_ids=("alice",), token="ALICE_JWT")
+attacker = SubjectContext(ActorRole.ATTACKER, "subj_bob", principal_ids=("bob",), token="BOB_JWT")
+anon = SubjectContext(ActorRole.ANONYMOUS, "subj_anon")
+
+spec = LiveScenarioSpec(
+    case_id="order-read",
+    axis=AuthorizationAxis.HORIZONTAL,
+    victim_ctx=victim,
+    attacker_ctx=attacker,
+    anon_ctx=anon,
+    producer_request=ExactReplayRequest("POST", "http://127.0.0.1:8080/api/orders", body="{}"),
+    consumer_request=ExactReplayRequest("GET", "http://127.0.0.1:8080/api/orders/ord_0001"),
+    target_locus=InsertionLocusV1("path", (2,), value_kind="opaque_id"),
+)
+scope = ScopePolicy(allowed_hosts=("127.0.0.1",), allow_state_changing_methods=True)
+finding, _records = AuthzVerifier().verify_live_scenario(spec, scope=scope)
+print(finding.verdict.value, finding.proof_tier.value)
+# confirmed_bola tier4_causal_4view
 ```
-
-confirmed leaks list the exact JSON path and a masked value preview (`$.data.order.shipping_address: "30***04"`).
 
 ## benchmarks
 
@@ -54,14 +67,14 @@ confirmed leaks list the exact JSON path and a masked value preview (`$.data.ord
 
 ![benchmark results](docs/assets/benchmarks.png)
 
-the four real targets account for 13 vulnerable rows from 12 bugs, including 3 external BFLA cases. `fp_stress.py` hits 0.000 FPR across 12 non-vulnerable decoys. every row is in [docs/evaluation.md](docs/evaluation.md) and the scripts are in [benchmarks/](benchmarks/).
+the four real targets account for 13 vulnerable rows from 12 bugs including 3 BFLA cases. `fp_stress.py` hits 0.000 FPR on 12 decoys. every row is in [docs/evaluation.md](docs/evaluation.md) and the scripts are in [benchmarks/](benchmarks/).
 
 ## repo layout
 
 ```text
 src/viper_authz/   the package
 tests/             pytest + hypothesis
-benchmarks/        vampi.py, dvga.py, dv_restaurant.py, juice_shop.py, fp_stress.py
+benchmarks/        vampi.py dvga.py dv_restaurant.py juice_shop.py fp_stress.py
 docs/              architecture.md, evaluation.md, images
 scripts/           make_figures.py (redraws docs/assets)
 ```
