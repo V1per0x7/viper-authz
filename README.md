@@ -33,6 +33,19 @@ it only reads JSON. HTML or XML or protobuf comes back as `blocked_missing_fact`
 
 ## usage
 
+against a running server with the CLI (by default `ScopePolicy` only allows loopback and read-only methods):
+
+```bash
+viper-authz check \
+  --url http://127.0.0.1:8080/api/orders/ord_alice_1 \
+  --peer-url http://127.0.0.1:8080/api/orders/ord_bob_2 \
+  --victim-auth "Bearer ALICE_JWT" \
+  --attacker-auth "Bearer BOB_JWT" \
+  --fail-on-finding
+
+viper-authz verify-live scenario.yml --format sarif --fail-on-finding
+```
+
 offline from a spec or a HAR file or a recorded bundle:
 
 ```bash
@@ -41,7 +54,7 @@ viper-authz graph-from-har --synthesize-edges trace.har
 viper-authz verify-bundle bundle.json
 ```
 
-against a running server you use the python API for now. by default `ScopePolicy` only allows loopback and read-only methods.
+or from python:
 
 ```python
 from viper_authz import (
